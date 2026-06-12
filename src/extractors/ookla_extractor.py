@@ -1,41 +1,37 @@
 import pandas as pd
-import requests
-import io
+import pyarrow.parquet as pq
+import fsspec
 
 def download_ookla_sample():
     """
-    Downloads a sample Parquet file from Ookla Open Data.
-    Since real Ookla files are very large (>500MB), this script 
-    demonstrates the mechanism using a smaller public dataset 
-    or logic to handle the parquet stream.
+    Downloads a sample of Parquet data from Ookla Open Data.
+    Uses fsspec and pyarrow to read only a portion of the file,
+    avoiding downloading the entire dataset (which can be >300MB).
     """
-    # Example URL for a specific quarter and type (fixed network)
-    # Using a known sample path for demonstration
     url = "https://ookla-open-data.s3.amazonaws.com/parquet/performance/type=fixed/year=2024/quarter=1/2024-01-01_performance_fixed_tiles.parquet"
     
-    print(f"Attempting to read Parquet metadata/sample from: {url}")
+    print(f"Attempting to read Parquet sample from: {url}")
     
     try:
-        # For large Parquet files, reading the first N rows or using filters is best.
-        # pandas.read_parquet supports S3 URLs if fsspec and s3fs are installed.
-        # For this MVP, we use pyarrow to read it into memory.
+        # Use fsspec to open the remote file
+        fs = fsspec.filesystem('https')
+        with fs.open(url) as f:
+            # Open the Parquet file with pyarrow to access metadata and row groups
+            parquet_file = pq.ParquetFile(f)
+            
+            print(f"File metadata: {parquet_file.metadata.num_rows} total rows, {parquet_file.metadata.num_row_groups} row groups.")
+            print("Reading the first row group as a sample...")
+            
+            # Read only the first row group to avoid a massive download
+            # We also specify the columns we care about
+            relevant_cols = ['avg_d_kbps', 'avg_u_kbps', 'avg_lat_ms']
+            df = parquet_file.read_row_group(0, columns=relevant_cols).to_pandas()
         
-        # Note: In a real Airflow task, we would use boto3 or directly pd.read_parquet
-        # with storage_options to avoid loading the whole thing if not needed.
-        
-        # Reading only the head for demonstration to avoid excessive memory usage
-        # This requires fsspec and s3fs
-        df = pd.read_parquet(url, engine='pyarrow')
-        
-        print("\nSuccessfully loaded Ookla Data.")
-        print(f"Total rows in sample: {len(df)}")
-        
-        # Show required columns: download speed, upload speed, latency
-        # Ookla columns are: avg_d_kbps, avg_u_kbps, avg_lat_ms, tests, devices
-        relevant_cols = ['avg_d_kbps', 'avg_u_kbps', 'avg_lat_ms']
+        print("\nSuccessfully loaded Ookla Data sample.")
+        print(f"Rows in sample row group: {len(df)}")
         
         print("\nPreview of performance metrics:")
-        print(df[relevant_cols].head())
+        print(df.head())
         
         return df
         
