@@ -1,0 +1,6 @@
+requests
+pandas
+geopandas
+pyarrow
+fsspec
+s3fs
