@@ -1,106 +1,78 @@
-import pandas as pd
 import requests
-import zipfile
-import io
+import pandas as pd
 import os
 
-# Configuration for nationwide DENUE download
-# This is the typical structure for the national bulk download from INEGI
-DENUE_NATIONWIDE_URL = "https://www.inegi.org.mx/contenidos/masiva/denue/denue_00_csv.zip"
+# Configuration
+INEGI_TOKEN = 'bfd5ac19-ed03-4063-80e1-5746b0c6101e'
 
-def download_and_extract_denue(url=DENUE_NATIONWIDE_URL, extract_dir="denue_data"):
+def search_denue_businesses(lat, lon, radius_meters=5000, keyword='todos'):
     """
-    Downloads the nationwide DENUE bulk zip file and extracts it.
-    Warning: This is a large file (~500MB+ zip, ~1.5GB+ extracted CSV).
+    Queries INEGI DENUE API for businesses near a specific coordinate.
     """
-    if not os.path.exists(extract_dir):
-        os.makedirs(extract_dir)
-        
-    print(f"Downloading DENUE nationwide data from {url}...")
+    coords = f"{lat},{lon}"
+    url = f"https://www.inegi.org.mx/app/api/denue/v1/consulta/buscar/{keyword}/{coords}/{radius_meters}/{INEGI_TOKEN}"
+
+    print(f"Querying DENUE API for '{keyword}' within {radius_meters}m of {coords}...")
     try:
-        response = requests.get(url, stream=True)
+        response = requests.get(url)
         response.raise_for_status()
-        
-        print("Extracting ZIP file...")
-        with zipfile.ZipFile(io.BytesIO(response.content)) as z:
-            z.extractall(extract_dir)
-            # Find the actual CSV file inside the extracted directory
-            # Usually inside a 'conjunto_de_datos' folder
-            for root, dirs, files in os.walk(extract_dir):
-                for file in files:
-                    if file.endswith('.csv') and 'denue' in file.lower():
-                        csv_path = os.path.join(root, file)
-                        print(f"Found dataset: {csv_path}")
-                        return csv_path
-    except Exception as e:
-        print(f"Error downloading/extracting DENUE: {e}")
-        return None
+        data = response.json()
 
-def process_denue_data(csv_path):
-    """
-    Reads the massive DENUE CSV and extracts the useful columns for the dashboard.
-    """
-    print(f"Loading {csv_path} (This may take a while...)")
-    
-    # We define the columns we want to keep to reduce memory footprint
-    cols_to_keep = [
-        'clee', 'id', 'nom_estab', 'raz_social', 'nombre_act', 'per_ocu', 
-        'tipo_vial', 'nom_vial', 'numero_ext', 'numero_int', 'nomb_asent',
-        'cp', 'cve_ent', 'cve_mun', 'cve_loc', 'latitud', 'longitud', 'tipocencom'
-    ]
-    
-    # INEGI sometimes has different capitalizations, so we read headers first
-    # Or we can just read the whole thing if RAM allows it (usually ~1.5GB, easily fits in modern RAM)
-    # But using chunking is safer
-    
-    chunk_size = 500000
-    df_list = []
-    
-    # Read the first row to get actual column names
-    try:
-        sample_df = pd.read_csv(csv_path, nrows=1, encoding='latin1') # INEGI files are usually latin1/ISO-8859-1
-        actual_cols = sample_df.columns.tolist()
+        if isinstance(data, dict) and 'error' in data:
+            print(f"API Error for '{keyword}': {data['error']}")
+            return pd.DataFrame()
+
+        if not data:
+            print(f"No businesses found for '{keyword}'.")
+            return pd.DataFrame()
+
+        df = pd.DataFrame(data)
         
-        # Map our desired columns to whatever case they appear in the CSV
-        actual_cols_lower = [c.lower() for c in actual_cols]
-        usecols = [c for c, c_lower in zip(actual_cols, actual_cols_lower) if c_lower in cols_to_keep or any(keyword in c_lower for keyword in ['clee', 'id', 'nombre', 'razon_social', 'clase_actividad', 'estrato', 'cp', 'colonia', 'latitud', 'longitud', 'tipo'])]
+        # Standardize column names to lowercase for downstream layers
+        df.columns = [str(c).lower().strip() for c in df.columns]
         
-        print(f"Selected {len(usecols)} columns based on mapping.")
-        
-        for chunk in pd.read_csv(csv_path, usecols=usecols, encoding='latin1', chunksize=chunk_size, low_memory=False):
-            # Optional: Filter for specific industries if needed, or keep all
-            # For nearshoring, we might keep manufacturing, logistics, tech.
-            # Example: chunk = chunk[chunk['nombre_act'].str.contains('manufactur|transporte', case=False, na=False)]
-            df_list.append(chunk)
-            print(f"Processed {len(df_list) * chunk_size} rows...")
+        # Ensure lat/lon are floats
+        if 'longitud' in df.columns and 'latitud' in df.columns:
+            df['longitud'] = pd.to_numeric(df['longitud'], errors='coerce')
+            df['latitud'] = pd.to_numeric(df['latitud'], errors='coerce')
             
-        final_df = pd.concat(df_list, ignore_index=True)
-        print(f"\nSuccessfully loaded {len(final_df)} businesses.")
-        
-        return final_df
-        
+        return df
+
     except Exception as e:
-        print(f"Error parsing CSV: {e}")
+        print(f"Error connecting to INEGI API: {e}")
         return pd.DataFrame()
 
 if __name__ == "__main__":
-    # 1. Download data (Uncomment to execute real download)
-    # csv_file = download_and_extract_denue()
+    # Coordinates for Mérida, Yucatán (Center)
+    MERIDA_LAT = 20.96737
+    MERIDA_LON = -89.62375
+
+    print("Running INEGI Extractor (API Mode) for Mérida, Yucatán...")
     
-    # For now, we simulate finding the local CSV if already downloaded
-    csv_file = "denue_data/conjunto_de_datos/denue_inegi_00_.csv"
+    # We query for manufacturing, logistics/transport, and warehousing to get rich data
+    keywords = ['manufactura', 'transporte', 'almacenamiento']
+    dfs = []
     
-    if not os.path.exists(csv_file):
-        print(f"Local file {csv_file} not found. Please uncomment the download function or place the bulk CSV in this path.")
-    else:
-        df_denue = process_denue_data(csv_file)
-        if not df_denue.empty:
-            print("Preview of processed DENUE data:")
-            print(df_denue.head())
+    for kw in keywords:
+        df_kw = search_denue_businesses(MERIDA_LAT, MERIDA_LON, radius_meters=5000, keyword=kw)
+        if not df_kw.empty:
+            dfs.append(df_kw)
             
-            # Save as Parquet for high performance in PowerBI
-            output_path = "denue_mexico_processed.parquet"
-            print(f"Saving optimized dataset to {output_path}...")
-            df_denue.to_parquet(output_path, index=False)
-            print("Done!")
+    if dfs:
+        df_final = pd.concat(dfs, ignore_index=True)
+        # Deduplicate by business ID 'id'
+        if 'id' in df_final.columns:
+            df_final = df_final.drop_duplicates(subset=['id'])
+            
+        print(f"Found {len(df_final)} unique businesses.")
+        print(df_final.head())
+        
+        # Save as Parquet for downstream processing (Bronze)
+        output_path = "denue_mexico_processed.parquet"
+        print(f"Saving optimized dataset to {output_path}...")
+        df_final.to_parquet(output_path, index=False)
+        print("Done!")
+    else:
+        print("No business data retrieved.")
+
 
