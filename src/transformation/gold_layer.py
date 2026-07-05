@@ -4,7 +4,7 @@ from shapely import wkt
 from sqlalchemy import create_engine
 import os
 
-def create_nearshoring_gold_view(denue_silver="denue_silver.parquet", ookla_silver="ookla_silver.parquet"):
+def create_nearshoring_gold_view(denue_silver="data/silver/denue_silver.parquet", ookla_silver="data/silver/ookla_silver.parquet"):
     """
     Gold Layer: Performs the heavy Point-in-Polygon spatial join to merge
     Business data (INEGI) with local Internet Performance (Ookla).
@@ -53,7 +53,7 @@ def create_nearshoring_gold_view(denue_silver="denue_silver.parquet", ookla_silv
         )
         
     # Save the finalized Gold dataset
-    output_path = "nearshoring_gold.parquet"
+    output_path = "data/gold/nearshoring_gold.parquet"
     print(f"Saving final Gold dataset to {output_path}...")
     gold_gdf.to_parquet(output_path, index=False)
     

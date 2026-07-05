@@ -3,7 +3,7 @@ import geopandas as gpd
 from shapely.geometry import Point
 import os
 
-def clean_denue_bronze(input_path="denue_mexico_processed.parquet", output_path="denue_silver.parquet"):
+def clean_denue_bronze(input_path="data/bronze/denue_mexico_processed.parquet", output_path="data/silver/denue_silver.parquet"):
     """
     Silver Layer: Cleans DENUE business data and formats as GeoDataFrame.
     """
@@ -30,7 +30,7 @@ def clean_denue_bronze(input_path="denue_mexico_processed.parquet", output_path=
     print("DENUE Silver processing complete.")
     return output_path
 
-def clean_ookla_bronze(input_path="ookla_mexico_q1_2024.parquet", output_path="ookla_silver.parquet"):
+def clean_ookla_bronze(input_path="data/bronze/ookla_mexico_q1_2024.parquet", output_path="data/silver/ookla_silver.parquet"):
     """
     Silver Layer: Cleans Ookla tile data.
     Note: It may already be clean from the extractor, but we ensure standardization.

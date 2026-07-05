@@ -74,6 +74,6 @@ if __name__ == "__main__":
         print(df_wb.head())
         
         # Save to raw layer (CSV)
-        output_path = "world_bank_mexico_curated.csv"
+        output_path = "data/bronze/world_bank_mexico_curated.csv"
         df_wb.to_csv(output_path, index=False)
         print(f"\nSaved curated indicators to {output_path}")
