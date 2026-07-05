@@ -10,3 +10,9 @@ htmlcov/
 .vscode/
 *.swp
 *.swo
+
+# Data and Logs
+data/
+logs/
+*.csv
+*.parquet
